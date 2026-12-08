@@ -22,14 +22,30 @@ void init_allocator(size_t region_size){
         heap_start = mem;
         init_free_list(&list_head, mem, region_size);  
     }
+
 }
 
 void *smalloc(size_t size){
-    init_allocator(MEM_SIZE);                    // first call sets up the heap; later calls do nothing
-    if (heap_start == NULL) return NULL;         // mmap failed, so there's no heap to allocate from
+    // if we dont have a block of memory for the process yet get that first
+    if (heap_start == NULL){
+        init_allocator(MEM_SIZE);
+        if (heap_start == NULL) return NULL;
+    }
+    if (size == 0) return NULL;
 
-    return NULL; 
+    // iterate through the free list and allocate the first block that's large enough
+    block_header_t *prev = NULL;
+    block_header_t *current = list_head;
+    while (current != NULL){
+        if (get_free_block_size(current) >= size){
+            return assign_memory_from_here(&list_head, prev, current, size);
+        }
+        prev = current;
+        current = current->next;
+    }
+    return NULL;
 }
+
 
 void sfree(void *ptr){
 
@@ -54,7 +70,6 @@ void allocator_stats(size_t *N, size_t *F, size_t *L) {
 
 
 // helper funciton implementation
-
 
 void *get_mem_block(void *addr, size_t mem_size) {
     // obtain memory block code, as provided by materials

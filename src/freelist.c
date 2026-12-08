@@ -6,3 +6,33 @@ void init_free_list(block_header_t **head, void *mem, size_t mem_size) {
     first->next = NULL;                                      // the only free block so far since we just initalised
     *head = first;
 }
+
+size_t get_free_block_size(block_header_t *block) {
+    return (size_t)block->size;
+}
+
+void *assign_memory_from_here(block_header_t **head, block_header_t *prev, block_header_t *block, size_t size) {
+    block_header_t *replacement;
+
+    // split only if the leftover can hold its own header plus at least 1 byte
+    if (get_free_block_size(block) >= size + sizeof(block_header_t) + 1) {
+        block_header_t *remainder = (block_header_t *)((char *)block + sizeof(block_header_t) + size);
+        remainder->size = (int)(get_free_block_size(block) - size - sizeof(block_header_t));
+        remainder->next = block->next;
+        replacement = remainder;
+        block->size = (int)size;
+    } else {
+        // too small to split: hand out the whole block (size stays as is)
+        replacement = block->next;
+    }
+
+    // unlink block from the list, putting the remainder (if any) in its place
+    if (prev == NULL) {
+        *head = replacement;
+    } else {
+        prev->next = replacement;
+    }
+
+    block->next = NULL;
+    return (char *)block + sizeof(block_header_t);
+}
