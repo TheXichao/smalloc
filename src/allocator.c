@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <sys/mman.h>
+#include <stdio.h>
 #include "freelist.h"
 #include "../include/allocator.h"
 
@@ -56,6 +57,7 @@ void sfree(void *ptr)
 {
     if (!ptr) // if no cell to free
     {
+        fprintf(stderr, "sfree: invalid pointer\n");
         return;
     }
 
@@ -67,6 +69,22 @@ void sfree(void *ptr)
     list_head = node;
 }
 
+void merge()
+{
+    block_header_t *node = list_head;
+
+    while (node && node->next)
+    {
+        char *node_end = (char *)node + header_size() + node->size;
+        if (node_end == (char *)node->next)
+        {
+            node->size += header_size() + node->next->size;
+            node->next = node->next->next;
+        }
+        else
+            node = node->next;
+    }
+}
 // utilities used by the tests
 void allocator_list_dump(void)
 {
