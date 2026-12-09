@@ -124,13 +124,24 @@ void sfree(void *ptr)
     else if (in_arena(ptr, heap_start_medium))
         head = &list_head_medium;
     else
-        return; // in case something went wrong
+        return;
 
     // linked-list order insert so that merge works properly
+    block_header_t *prev = NULL;
     block_header_t **link = head;
 
     while (*link != NULL && *link < node)
+    {
+        prev = *link;
         link = &(*link)->next;
+    }
+    // basically it used to fail if sfree same ptr twice, so need to check if the loc is actually occupied
+    if (*link == node)
+        return;
+    // Basically check if it is within the freed block, especially important after merging consequtive blocks
+    if (prev != NULL && (char *)node < (char *)prev + header_size() + prev->size)
+        return;
+
     node->next = *link; // node points to whatever came next
     *link = node;
 
