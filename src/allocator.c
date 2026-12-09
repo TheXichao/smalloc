@@ -4,25 +4,73 @@
 #include "freelist.h"
 #include "../include/allocator.h"
 
+typedef enum
+{
+    ARENA_TINY,
+    ARENA_SMALL,
+    ARENA_MEDIUM
+} arena_kind_t;
+
 // pointer to the head of the list which links to the rest of the free spaces
-static block_header_t *list_head = NULL;
+static block_header_t *list_head_tiny = NULL;
+static block_header_t *list_head_small = NULL;
+static block_header_t *list_head_medium = NULL;
 // initialised once when we have our memory allocated
-static void *heap_start = NULL;
+static void *heap_start_tiny = NULL;
+static void *heap_start_small = NULL;
+static void *heap_start_medium = NULL;
 
-// helper function declarations
-void *get_mem_block(void *addr, size_t mem_size);
+static arena_kind_t classify_arena(size_t size)
+{
+    if (size <= 256)
+        return ARENA_TINY;
+    if (size <= 8192)
+        return ARENA_SMALL;
+    return ARENA_MEDIUM;
+}
 
-// definitions
+typedef
+
+    // helper function declarations
+    void *get_mem_block(void *addr, size_t mem_size);
+
+// this function is responsible obtaining a chunk of memory using mmap and then initialise the free list acccoridingly
 void init_allocator(size_t region_size)
 {
-    // this function is responsible obtaining a chunk of memory using mmap and then initialise the free list acccoridingly
-    if (heap_start == NULL)
+    switch (classify_arena(region_size))
     {
-        void *mem = get_mem_block(NULL, region_size);
-        if (mem == NULL)
-            return;
-        heap_start = mem;
-        init_free_list(&list_head, mem, region_size);
+    case ARENA_TINY:
+        if (heap_start_tiny == NULL)
+        {
+            void *mem = get_mem_block(NULL, region_size);
+            if (mem == NULL)
+                return;
+            heap_start_tiny = mem;
+            init_free_list(&list_head_tiny, mem, region_size);
+        }
+        break;
+
+    case ARENA_SMALL:
+        if (heap_start_small == NULL)
+        {
+            void *mem = get_mem_block(NULL, region_size);
+            if (mem == NULL)
+                return;
+            heap_start_small = mem;
+            init_free_list(&list_head_small, mem, region_size);
+        }
+        break;
+
+    case ARENA_MEDIUM:
+        if (heap_start_medium == NULL)
+        {
+            void *mem = get_mem_block(NULL, region_size);
+            if (mem == NULL)
+                return;
+            heap_start_medium = mem;
+            init_free_list(&list_head_medium, mem, region_size);
+        }
+        break;
     }
 }
 
@@ -54,9 +102,7 @@ void sfree(void *ptr)
         return;
     }
 
-    block_header_t *node = ptr - header_size(); // byte-wise arithmetic might not work
-    // might need to replace with
-    // block_header_t *node = (block_header_t *)((char *)ptr - header_size());
+    block_header_t *node = (block_header_t *)((char *)ptr - header_size());
 
     node->next = list_head;
     list_head = node;
