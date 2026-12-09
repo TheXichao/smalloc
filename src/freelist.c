@@ -28,7 +28,26 @@ block_header_t *find_first_fit(block_header_t *head, size_t allocation_size, blo
     return NULL;
 }
 
-block_header_t *find_best_fit(block_header_t *head, size_t allocation_size, block_header_t **prev_out);
+block_header_t *find_best_fit(block_header_t *head, size_t allocation_size, block_header_t **prev_out){
+    block_header_t *prev = NULL;
+    block_header_t *current = head;
+
+    block_header_t *best_prev = NULL;
+    block_header_t *best = NULL;
+        
+    while (current != NULL)
+    {
+        if(get_block_size(current) >= allocation_size && (best == NULL ||get_block_size(current) < get_block_size(best))){
+            best_prev = prev;
+            best = current;
+        }
+        prev = current;
+        current = current->next;
+
+    } 
+    *prev_out = best_prev;
+    return best;
+}
 
 
 
