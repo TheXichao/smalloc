@@ -29,88 +29,69 @@ static arena_kind_t classify_arena(size_t size)
     return ARENA_MEDIUM;
 }
 
-typedef
+// helper function declarations
+void *get_mem_block(void *addr, size_t mem_size);
 
-    // helper function declarations
-    void *get_mem_block(void *addr, size_t mem_size);
-
-// this function is responsible obtaining a chunk of memory using mmap and then initialise the free list acccoridingly
-void init_allocator(size_t region_size)
+// maps the arena if it hasn't been mapped yet, then initialises its free list
+static void init_arena(void **heap_start, block_header_t **list_head)
 {
-    switch (classify_arena(region_size))
-    {
-    case ARENA_TINY:
-        if (heap_start_tiny == NULL)
-        {
-            void *mem = get_mem_block(NULL, region_size);
-            if (mem == NULL)
-                return;
-            heap_start_tiny = mem;
-            init_free_list(&list_head_tiny, mem, region_size);
-        }
-        break;
+    if (*heap_start != NULL)
+        return; // already set up, the list is just full
 
-    case ARENA_SMALL:
-        if (heap_start_small == NULL)
-        {
-            void *mem = get_mem_block(NULL, region_size);
-            if (mem == NULL)
-                return;
-            heap_start_small = mem;
-            init_free_list(&list_head_small, mem, region_size);
-        }
-        break;
-
-    case ARENA_MEDIUM:
-        if (heap_start_medium == NULL)
-        {
-            void *mem = get_mem_block(NULL, region_size);
-            if (mem == NULL)
-                return;
-            heap_start_medium = mem;
-            init_free_list(&list_head_medium, mem, region_size);
-        }
-        break;
-    }
+    void *mem = get_mem_block(NULL, MEM_SIZE / 3);
+    if (mem == NULL)
+        return;
+    *heap_start = mem;
+    init_free_list(list_head, mem, MEM_SIZE / 3);
 }
 
 void *smalloc(size_t size)
 {
-    // if we dont have a block of memory for the process yet get that first
-    if (heap_start == NULL)
-    {
-        init_allocator(MEM_SIZE);
-        if (heap_start == NULL)
-            return NULL;
-    }
     if (size == 0)
         return NULL;
 
-    // iterate through the free list and allocate the first block that's large enough
-    block_header_t *prev_address;
-    block_header_t *block_address = find_first_fit(list_head, size, &prev_address);
-    if (block_address == NULL)
-        return NULL; // no free block is large enough
-    return allocate_block(&list_head, prev_address, block_address, size);
-}
-
-void sfree(void *ptr)
-{
-    if (!ptr) // if no cell to free
+    // pick the free list and heap that serve this size
+    block_header_t **list_head = NULL;
+    void **heap_start = NULL;
+    switch (classify_arena(size))
     {
-        fprintf(stderr, "sfree: invalid pointer\n");
-        return;
+    case ARENA_TINY:
+        list_head = &list_head_tiny;
+        heap_start = &heap_start_tiny;
+        break;
+    case ARENA_SMALL:
+        list_head = &list_head_small;
+        heap_start = &heap_start_small;
+        break;
+    case ARENA_MEDIUM:
+        list_head = &list_head_medium;
+        heap_start = &heap_start_medium;
+        break;
     }
 
-    block_header_t *node = (block_header_t *)((char *)ptr - header_size());
+    // if we dont have a block of memory for this arena yet get that first
+    if (*list_head == NULL)
+    {
+        init_arena(heap_start, list_head);
+        if (*heap_start == NULL)
+            return NULL;
+    }
 
-    node->next = list_head;
-    list_head = node;
+    // iterate through the free list and allocate the first block that's large enough
+    block_header_t *prev_address;
+    block_header_t *block_address = find_first_fit(*list_head, size, &prev_address);
+    if (block_address == NULL)
+        return NULL; // no free block is large enough
+    return allocate_block(list_head, prev_address, block_address, size);
+}
+static int in_arena(const void *ptr, const void *start)
+{
+    return start != NULL && (const char *)ptr >= (const char *)start && (const char *)ptr < (const char *)start + MEM_SIZE / 3;
 }
 
-void merge()
+void merge(block_header_t *head)
 {
-    block_header_t *node = list_head;
+    block_header_t *node = head;
 
     while (node && node->next)
     {
@@ -124,6 +105,38 @@ void merge()
             node = node->next;
     }
 }
+
+void sfree(void *ptr)
+{
+    if (!ptr) // if no cell to free
+    {
+        fprintf(stderr, "sfree: invalid pointer\n");
+        return;
+    }
+
+    block_header_t *node = (block_header_t *)((char *)ptr - header_size());
+
+    block_header_t **head;
+    if (in_arena(ptr, heap_start_tiny))
+        head = &list_head_tiny;
+    else if (in_arena(ptr, heap_start_small))
+        head = &list_head_small;
+    else if (in_arena(ptr, heap_start_medium))
+        head = &list_head_medium;
+    else
+        return; // in case something went wrong
+
+    // linked-list order insert so that merge works properly
+    block_header_t **link = head;
+
+    while (*link != NULL && *link < node)
+        link = &(*link)->next;
+    node->next = *link; // node points to whatever came next
+    *link = node;
+
+    merge(*head);
+}
+
 // utilities used by the tests
 void allocator_list_dump(void)
 {
