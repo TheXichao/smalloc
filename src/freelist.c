@@ -7,17 +7,38 @@ void init_free_list(block_header_t **head, void *mem, size_t mem_size) {
     *head = first;
 }
 
-size_t get_free_block_size(block_header_t *block) {
+size_t get_block_size(block_header_t *block) {
     return (size_t)block->size;
 }
 
-void *assign_memory_from_here(block_header_t **head, block_header_t *prev, block_header_t *block, size_t size) {
+block_header_t *find_first_fit(block_header_t *head, size_t allocation_size, block_header_t **prev_out){
+    block_header_t *prev = NULL;
+    block_header_t *current = head;
+    while (current != NULL)
+    {
+        if (get_block_size(current) >= allocation_size)
+        {
+            *prev_out = prev;
+            return current;
+        }
+        prev = current;
+        current = current->next;
+    }
+    *prev_out = NULL;
+    return NULL;
+}
+
+block_header_t *find_best_fit(block_header_t *head, size_t allocation_size, block_header_t **prev_out);
+
+
+
+void *allocate_block(block_header_t **head, block_header_t *prev, block_header_t *block, size_t size) {
     block_header_t *replacement;
 
     // split only if the leftover can hold its own header plus at least 1 byte
-    if (get_free_block_size(block) >= size + sizeof(block_header_t) + 1) {
+    if (get_block_size(block) >= size + sizeof(block_header_t) + 1) {
         block_header_t *remainder = (block_header_t *)((char *)block + sizeof(block_header_t) + size);
-        remainder->size = (int)(get_free_block_size(block) - size - sizeof(block_header_t));
+        remainder->size = (int)(get_block_size(block) - size - sizeof(block_header_t));
         remainder->next = block->next;
         replacement = remainder;
         block->size = (int)size;

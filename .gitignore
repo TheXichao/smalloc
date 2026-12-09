@@ -1,0 +1,15 @@
+# Build outputs
+basic
+stress
+debug
+stress_sweep
+*.o
+*.out
+*.dSYM/
+build/
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+*.swp

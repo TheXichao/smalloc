@@ -39,18 +39,11 @@ void *smalloc(size_t size)
         return NULL;
 
     // iterate through the free list and allocate the first block that's large enough
-    block_header_t *prev = NULL;
-    block_header_t *current = list_head;
-    while (current != NULL)
-    {
-        if (get_free_block_size(current) >= size)
-        {
-            return assign_memory_from_here(&list_head, prev, current, size);
-        }
-        prev = current;
-        current = current->next;
-    }
-    return NULL;
+    block_header_t *prev_address;
+    block_header_t *block_address = find_first_fit(list_head, size, &prev_address);
+    if (block_address == NULL)
+        return NULL; // no free block is large enough
+    return allocate_block(&list_head, prev_address, block_address, size);
 }
 
 void sfree(void *ptr)
